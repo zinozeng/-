@@ -38,6 +38,7 @@ export function parseExcelFile(
         let bestRows: (string | number | null)[][] = [];
         let bestMapping: Record<string, string> = {};
         let maxMatchCount = -1;
+        let headerRowOffset = 0;
 
         // Iterate through sheets to find the one with the best header match
         for (const sheetName of workbook.SheetNames) {
@@ -56,8 +57,9 @@ export function parseExcelFile(
               maxMatchCount = matchCount;
               bestSheetName = sheetName;
               bestHeaders = currentHeaders;
-              bestRows = jsonData.slice(rowIndex + 1).filter(row => row.some(cell => cell !== null && cell !== ''));
+              bestRows = jsonData.slice(rowIndex + 1);
               bestMapping = currentMapping;
+              headerRowOffset = rowIndex + 1; // 0-indexed row after header
             }
           }
         }
@@ -67,8 +69,9 @@ export function parseExcelFile(
           const worksheet = workbook.Sheets[workbook.SheetNames[0]];
           const jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '' }) as (string | number | null)[][];
           bestHeaders = jsonData[0]?.map(h => String(h || '').trim()) || [];
-          bestRows = jsonData.slice(1).filter(row => row.some(cell => cell !== null && cell !== ''));
+          bestRows = jsonData.slice(1);
           bestMapping = autoDetectMapping(bestHeaders);
+          headerRowOffset = 1;
         }
 
         const mapping = bestMapping;
@@ -82,7 +85,11 @@ export function parseExcelFile(
         const processChunk = async (startIndex: number): Promise<void> => {
           const chunkEnd = Math.min(startIndex + 100, totalRows);
           for (let i = startIndex; i < chunkEnd; i++) {
-            parsedData.push(mapRowToOrderData(rows[i], mapping, i));
+            const row = rows[i];
+            // Only process non-empty rows
+            if (row.some(cell => cell !== null && cell !== '')) {
+              parsedData.push(mapRowToOrderData(row, mapping, i + headerRowOffset));
+            }
           }
           
           if (onProgress) {
@@ -96,6 +103,11 @@ export function parseExcelFile(
         };
 
         await processChunk(0);
+
+        if (parsedData.length === 0) {
+          reject(new Error('Excel文件中没有有效数据行'));
+          return;
+        }
 
         resolve({
           data: parsedData,
