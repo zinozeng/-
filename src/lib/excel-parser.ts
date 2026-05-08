@@ -9,6 +9,7 @@ export interface ParseResult {
   rawRows: (string | number | null)[][];
   mapping: Record<string, string>;
   errors: string[];
+  headerRowOffset: number;
 }
 
 export function parseExcelFile(
@@ -115,6 +116,7 @@ export function parseExcelFile(
           rawRows: rows,
           mapping,
           errors: [],
+          headerRowOffset,
         });
       } catch (error) {
         reject(new Error(`解析Excel文件失败: ${error instanceof Error ? error.message : '未知错误'}`));
@@ -142,8 +144,12 @@ export function autoDetectMapping(headers: string[]): Record<string, string> {
   return mapping;
 }
 
-export function mapRowsToOrderData(rows: (string | number | null)[][], mapping: Record<string, string>): OrderData[] {
-  return rows.map((row, index) => mapRowToOrderData(row, mapping, index));
+export function mapRowsToOrderData(
+  rows: (string | number | null)[][], 
+  mapping: Record<string, string>,
+  startRowIndex: number = 1
+): OrderData[] {
+  return rows.map((row, index) => mapRowToOrderData(row, mapping, index + startRowIndex));
 }
 
 function mapRowToOrderData(row: (string | number | null)[], mapping: Record<string, string>, index: number): OrderData {

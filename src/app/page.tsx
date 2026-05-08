@@ -39,6 +39,7 @@ export default function Home() {
   const [isDragOver, setIsDragOver] = useState(false);
   const [showMappingModal, setShowMappingModal] = useState(false);
   const [manualMapping, setManualMapping] = useState<Record<string, string>>({});
+  const [headerRowOffset, setHeaderRowOffset] = useState(1);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const showToast = useCallback((message: string, type: 'success' | 'error') => {
@@ -62,18 +63,26 @@ export default function Home() {
 
       let mapping = result.mapping;
       const savedMapping = findMatchingMapping(result.headers);
+      setHeaderRowOffset(result.headerRowOffset);
 
       if (savedMapping) {
         mapping = savedMapping.mapping;
         setCurrentMapping(mapping);
-        // Immediately re-map data with saved mapping
-        const reMappedData = mapRowsToOrderData(result.rawRows, mapping);
+        // Immediately re-map data with saved mapping and correct offset
+        const reMappedData = mapRowsToOrderData(result.rawRows, mapping, result.headerRowOffset);
         setData(reMappedData);
         result.data = reMappedData; // For validation below
       } else {
         setCurrentMapping(mapping);
         setManualMapping(mapping);
-        setShowMappingModal(true);
+        
+        // Check if all required fields are automatically mapped
+        const requiredFields = ['senderName', 'senderPhone', 'senderAddress', 'receiverName', 'receiverPhone', 'receiverAddress', 'weight', 'quantity', 'temperatureLayer'];
+        const hasAllRequired = requiredFields.every(field => mapping[field]);
+        
+        if (!hasAllRequired) {
+          setShowMappingModal(true);
+        }
       }
 
       setHeaders(result.headers);
@@ -129,8 +138,8 @@ export default function Home() {
       saveTemplateMapping(fingerprint, manualMapping);
       setCurrentMapping(manualMapping);
       
-      // Re-map the data with new mapping
-      const reMappedData = mapRowsToOrderData(rawRows, manualMapping);
+      // Re-map the data with new mapping and correct offset
+      const reMappedData = mapRowsToOrderData(rawRows, manualMapping, headerRowOffset);
       setData(reMappedData);
       
       const existingCodes = await getExistingExternalCodes();
