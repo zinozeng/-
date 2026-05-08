@@ -66,17 +66,34 @@ export default function Home() {
       setHeaderRowOffset(result.headerRowOffset);
 
       if (savedMapping) {
-        mapping = savedMapping.mapping;
+        const dynamicMapping: Record<string, string> = {};
+        
+        Object.entries(savedMapping.mapping).forEach(([field, savedValue]) => {
+          // Try to find the header name in current headers
+          const currentIdx = result.headers.findIndex(h => h.trim().toLowerCase() === savedValue.trim().toLowerCase());
+          
+          if (currentIdx >= 0) {
+            dynamicMapping[field] = currentIdx.toString();
+          } else {
+            // Fallback: if savedValue was an index (legacy), try to use it if it matches our heuristic
+            const legacyIdx = parseInt(savedValue);
+            if (!isNaN(legacyIdx) && result.headers[legacyIdx]) {
+               dynamicMapping[field] = savedValue;
+            }
+          }
+        });
+        
+        // Merge with auto-detected mapping for any missing fields
+        mapping = { ...result.mapping, ...dynamicMapping }; 
+        
         setCurrentMapping(mapping);
-        // Immediately re-map data with saved mapping and correct offset
         const reMappedData = mapRowsToOrderData(result.rawRows, mapping, result.headerRowOffset);
         setData(reMappedData);
-        result.data = reMappedData; // For validation below
+        result.data = reMappedData;
       } else {
         setCurrentMapping(mapping);
         setManualMapping(mapping);
         
-        // Check if all required fields are automatically mapped
         const requiredFields = ['senderName', 'senderPhone', 'senderAddress', 'receiverName', 'receiverPhone', 'receiverAddress', 'weight', 'quantity', 'temperatureLayer'];
         const hasAllRequired = requiredFields.every(field => mapping[field]);
         
@@ -135,10 +152,16 @@ export default function Home() {
   const handleMappingSave = async () => {
     if (Object.keys(manualMapping).length > 0) {
       const fingerprint = createHeaderFingerprint(headers);
-      saveTemplateMapping(fingerprint, manualMapping);
+      
+      const headerNameMapping: Record<string, string> = {};
+      Object.entries(manualMapping).forEach(([field, idxStr]) => {
+        const idx = parseInt(idxStr);
+        headerNameMapping[field] = headers[idx];
+      });
+
+      saveTemplateMapping(fingerprint, headerNameMapping);
       setCurrentMapping(manualMapping);
       
-      // Re-map the data with new mapping and correct offset
       const reMappedData = mapRowsToOrderData(rawRows, manualMapping, headerRowOffset);
       setData(reMappedData);
       
